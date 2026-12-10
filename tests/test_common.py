@@ -59,3 +59,11 @@ def test_prompts():
     assert all("ЗАДАЧА" in build_prompt("ЗАДАЧА", s, shots) for s in ("P1", "P2", "P3"))
     assert "R1" in build_prompt("ЗАДАЧА", "P3", shots)
     assert "R1" not in build_prompt("ЗАДАЧА", "P2", shots)
+
+def test_root_when_imported_through_relative_path():
+    import importlib.util
+    here = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("common_rel", here / "src/experiments/../common.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.ROOT == here

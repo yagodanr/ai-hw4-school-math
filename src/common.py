@@ -10,7 +10,7 @@ from peft import PeftModel
 from sklearn.model_selection import train_test_split
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 SEED = 42
 GEMMA = "google/gemma-3-4b-it"
 MAMAY = "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0"
