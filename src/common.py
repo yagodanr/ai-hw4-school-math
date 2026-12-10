@@ -169,3 +169,14 @@ def score(run, model, strategy, out, minutes):
     RESULTS.parent.mkdir(exist_ok=True)
     pd.DataFrame([r for r in old if r["run"] != run] + [row]).to_csv(RESULTS, index=False)
     return df
+
+
+def write_submission(preds, name):
+    """Write outputs/submissions/<name>.csv in sample_submission order; every test id exactly once."""
+    ids = pd.read_csv(ROOT / "data/sample_submission.csv", dtype=str).id
+    if set(preds) != set(ids) or any(v is None for v in preds.values()):
+        raise ValueError(f"{name}: {len(set(ids) - set(preds))} ids missing, {len(set(preds) - set(ids))} unknown, or a None answer")
+    path = ROOT / "outputs/submissions" / f"{name}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"id": ids, "answer": ids.map(preds)}).to_csv(path, index=False)
+    return path

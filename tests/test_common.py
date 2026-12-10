@@ -82,3 +82,16 @@ def test_score_records_one_row_per_run(tmp_path, monkeypatch):
     common.score("r", "m", "P2", out, 2.0)
     res = pd.read_csv(tmp_path / "results.csv")
     assert len(res) == 1 and res.unparsed[0] == 1 and res.minutes[0] == 2.0
+
+from common import ROOT, write_submission
+
+def test_submission_order_and_completeness():
+    ids = list(pd.read_csv(ROOT / "data/sample_submission.csv", dtype=str).id)
+    path = write_submission({i: "1/2" for i in reversed(ids)}, "_test")
+    saved = pd.read_csv(path, dtype=str)
+    path.unlink()
+    assert list(saved.columns) == ["id", "answer"] and list(saved.id) == ids
+
+def test_submission_rejects_missing_rows():
+    with pytest.raises(ValueError):
+        write_submission({"d455c8": "1"}, "_test")
