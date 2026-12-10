@@ -125,7 +125,7 @@ def render(tok, prompt):
 
 
 @torch.no_grad()
-def generate(model, tok, prompts, path, max_new_tokens=512, batch_size=16, n=1, temperature=None):
+def generate(model, tok, prompts, path, max_new_tokens=384, batch_size=32, n=1, temperature=None):
     hashes = {i: hashlib.sha256(f"{p}\n{max_new_tokens}\n{temperature}".encode()).hexdigest() for i, p in prompts.items()}
     path.parent.mkdir(parents=True, exist_ok=True)
     done = read_done(path, hashes)
