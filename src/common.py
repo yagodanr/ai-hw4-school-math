@@ -180,3 +180,9 @@ def write_submission(preds, name):
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"id": ids, "answer": ids.map(preds)}).to_csv(path, index=False)
     return path
+
+
+def vote(preds):
+    """Most common non-None answer; the earliest wins ties; "0" if none parsed."""
+    votes = [p for p in preds if p is not None]
+    return max(votes, key=votes.count) if votes else "0"

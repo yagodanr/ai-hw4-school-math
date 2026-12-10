@@ -95,3 +95,11 @@ def test_submission_order_and_completeness():
 def test_submission_rejects_missing_rows():
     with pytest.raises(ValueError):
         write_submission({"d455c8": "1"}, "_test")
+
+from common import vote
+
+def test_vote():
+    assert vote(["5", "7", "7"]) == "7"
+    assert vote(["5", "7"]) == "5"
+    assert vote([None, None, "3"]) == "3"
+    assert vote([None]) == "0"
