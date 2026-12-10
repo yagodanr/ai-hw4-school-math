@@ -15,6 +15,7 @@ SEED = 42
 GEMMA = "google/gemma-3-4b-it"
 MAMAY = "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0"
 QWEN = "Qwen/Qwen3-4B"
+RESULTS = ROOT / "outputs/results.csv"
 
 
 def load_data():
@@ -151,3 +152,20 @@ def generate(model, tok, prompts, path, max_new_tokens=384, batch_size=32, n=1, 
             f.flush()
     rows = [done[i, s] for i in prompts for s in range(n)]
     return pd.DataFrame(rows, columns=["id", "sample", "text", "truncated"])
+
+
+def score(run, model, strategy, out, minutes):
+    """One prediction per validation row; adds or replaces this run's row in outputs/results.csv."""
+    _, val, _ = load_data()
+    df = val[["id", "skill", "statement", "answer"]].merge(out[["id", "text", "truncated"]], on="id", validate="one_to_one")
+    assert len(df) == len(val), f"{run}: {len(val) - len(df)} validation rows have no output"
+    df["pred"] = [parse_answer(t, s) for t, s in zip(df.text, df.statement)]
+    unparsed = int(df.pred.isna().sum())
+    df["pred"] = df.pred.fillna("0")
+    df["correct"] = df.pred == df.answer
+    row = dict(run=run, model=model, strategy=strategy, n=len(df), accuracy=round(df.correct.mean(), 4),
+               truncated=int(df.truncated.sum()), unparsed=unparsed, minutes=round(minutes, 1))
+    old = pd.read_csv(RESULTS).to_dict("records") if RESULTS.exists() else []
+    RESULTS.parent.mkdir(exist_ok=True)
+    pd.DataFrame([r for r in old if r["run"] != run] + [row]).to_csv(RESULTS, index=False)
+    return df

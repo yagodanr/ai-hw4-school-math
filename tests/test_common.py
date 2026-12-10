@@ -67,3 +67,18 @@ def test_root_when_imported_through_relative_path():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod.ROOT == here
+
+import pandas as pd
+import common
+
+def test_score_records_one_row_per_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(common, "RESULTS", tmp_path / "results.csv")
+    _, val, _ = load_data()
+    texts = ["Відповідь: " + a for a in val.answer]
+    texts[0] = "без відповіді"
+    out = pd.DataFrame({"id": val.id.values[::-1], "sample": 0, "text": texts[::-1], "truncated": False})
+    scored = common.score("r", "m", "P2", out, 1.0)
+    assert scored.correct.sum() == 499 - (val.answer[0] == "0") and scored.pred[0] == "0"
+    common.score("r", "m", "P2", out, 2.0)
+    res = pd.read_csv(tmp_path / "results.csv")
+    assert len(res) == 1 and res.unparsed[0] == 1 and res.minutes[0] == 2.0
