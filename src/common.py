@@ -1,9 +1,14 @@
+import hashlib
+import json
 import re
 from fractions import Fraction
 from pathlib import Path
 
 import pandas as pd
+import torch
+from peft import PeftModel
 from sklearn.model_selection import train_test_split
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ROOT = Path(__file__).parents[1]
 SEED = 42
@@ -64,3 +69,85 @@ def parse_answer(text, statement):
         return canonical(Fraction(re.sub(r"\s", "", m[0]).replace(",", ".")), statement)
     except (ZeroDivisionError, ValueError):
         return None
+
+
+P1 = """Розв'яжи задачу з математики. Напиши лише один рядок, без пояснень і одиниць вимірювання:
+Відповідь: <число>
+
+Задача: {statement}"""
+
+P2 = """Розв'яжи задачу з математики для 5 класу. Міркуй коротко, крок за кроком, і перевіряй обчислення.
+Останній рядок напиши лише так, без одиниць вимірювання:
+Відповідь: <число>
+
+Задача: {statement}"""
+
+
+def build_prompt(statement, strategy, shots=()):
+    if strategy == "P1":
+        return P1.format(statement=statement)
+    if strategy == "P2":
+        return P2.format(statement=statement)
+    assert strategy == "P3", strategy
+    head, task = P2.split("Задача:")
+    examples = "".join(f"Приклад:\nЗадача: {s['statement']}\nРозв'язок: {s['solution']}\n\n" for s in shots)
+    return head + examples + "Задача:" + task.format(statement=statement)
+
+
+def load_model(name, adapter=None):
+    tok = AutoTokenizer.from_pretrained(name, padding_side="left")
+    model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16, device_map={"": 0})
+    if adapter:
+        model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
+    return model.eval(), tok
+
+
+def read_done(path, hashes):
+    """Saved outputs keyed by (id, sample). Drops a half-written last line; raises if a prompt changed."""
+    if not path.exists():
+        return {}
+    text = path.read_text()
+    whole = text[: text.rfind("\n") + 1]
+    if whole != text:
+        path.write_text(whole)
+    done = {}
+    for line in whole.splitlines():
+        r = json.loads(line)
+        if hashes.get(r["id"], r["hash"]) != r["hash"]:
+            raise ValueError(f"{path}: prompt or settings changed for id {r['id']}; delete the file to rerun")
+        done[r["id"], r["sample"]] = r
+    return done
+
+
+def render(tok, prompt):
+    return tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
+                                   add_generation_prompt=True, enable_thinking=False)
+
+
+@torch.no_grad()
+def generate(model, tok, prompts, path, max_new_tokens=512, batch_size=16, n=1, temperature=None):
+    hashes = {i: hashlib.sha256(f"{p}\n{max_new_tokens}\n{temperature}".encode()).hexdigest() for i, p in prompts.items()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    done = read_done(path, hashes)
+    texts = {i: render(tok, p) for i, p in prompts.items()}
+    todo = sorted(((i, s) for i in prompts for s in range(n) if (i, s) not in done), key=lambda k: len(texts[k[0]]))
+    eos = model.generation_config.eos_token_id
+    stop = set(eos if isinstance(eos, list) else [eos]) | {tok.eos_token_id}
+    if "<end_of_turn>" in tok.get_vocab():
+        stop.add(tok.convert_tokens_to_ids("<end_of_turn>"))
+    stop.discard(None)
+    sampling = dict(do_sample=True, temperature=temperature) if temperature else dict(do_sample=False, top_p=None, top_k=None)
+    with path.open("a") as f:
+        for b in range(0, len(todo), batch_size):
+            batch = todo[b : b + batch_size]
+            enc = tok([texts[i] for i, _ in batch], return_tensors="pt", padding=True, add_special_tokens=False).to(model.device)
+            out = model.generate(**enc, max_new_tokens=max_new_tokens, eos_token_id=list(stop),
+                                 pad_token_id=tok.pad_token_id, **sampling)
+            for (i, s), row in zip(batch, out[:, enc.input_ids.shape[1]:].tolist()):
+                r = {"id": i, "sample": s, "hash": hashes[i], "text": tok.decode(row, skip_special_tokens=True),
+                     "truncated": not stop & set(row)}
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                done[i, s] = r
+            f.flush()
+    rows = [done[i, s] for i in prompts for s in range(n)]
+    return pd.DataFrame(rows, columns=["id", "sample", "text", "truncated"])

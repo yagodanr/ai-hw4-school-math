@@ -37,3 +37,25 @@ def test_split():
     assert (len(train), len(val), len(test)) == (1026, 500, 3561)
     assert not set(train.id) & set(val.id)
     assert val.skill.nunique() == 29
+
+import json
+from common import build_prompt, read_done
+
+def test_resume_drops_half_written_line(tmp_path):
+    p = tmp_path / "run.jsonl"
+    good = json.dumps({"id": "a", "sample": 0, "hash": "h", "text": "t", "truncated": False})
+    p.write_text(good + "\n" + '{"id": "b", "sam')
+    assert set(read_done(p, {"a": "h", "b": "h"})) == {("a", 0)}
+    assert p.read_text() == good + "\n"   # next append starts on a clean line
+
+def test_resume_rejects_changed_prompt(tmp_path):
+    p = tmp_path / "run.jsonl"
+    p.write_text(json.dumps({"id": "a", "sample": 0, "hash": "old", "text": "t", "truncated": False}) + "\n")
+    with pytest.raises(ValueError):
+        read_done(p, {"a": "new"})
+
+def test_prompts():
+    shots = [{"statement": "S1", "solution": "R1"}]
+    assert all("ЗАДАЧА" in build_prompt("ЗАДАЧА", s, shots) for s in ("P1", "P2", "P3"))
+    assert "R1" in build_prompt("ЗАДАЧА", "P3", shots)
+    assert "R1" not in build_prompt("ЗАДАЧА", "P2", shots)
