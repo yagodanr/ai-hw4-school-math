@@ -32,6 +32,15 @@
 
 **Fixed values:** seed 42; 500 validation rows; models `google/gemma-3-4b-it`, `INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0`, teacher `Qwen/Qwen3-4B` with `enable_thinking=False`; Kaggle slug `ukrainian-school-math-slm-hw4-ucu-ai-2026`.
 
+## Change 2026-12-11: P5 prompt (agreed with Yagodanr)
+
+- New strategy **P5** in `build_prompt` (exact text in `src/common.py`): explain what the condition means first (counting, НСД, НСК, reducing, fractions, rounding hints), then solve step by step. P1–P3 are unchanged.
+- `01_prompting` adds one run, `mamay_P5` (MamayLM, P5, greedy, `max_new_tokens=512`). The other 6 runs are not rerun: finished runs are graded from their saved outputs.
+- `02_data`: Qwen3 writes D1 and D2 with P5 and `max_new_tokens=512`. Same answer filter.
+- `03_finetune` and `05_final`: training input and all fine-tuned inference use P5 (`max_new_tokens=512`).
+- Follow-on (ledgered ruling): P5 prompts are up to 368 tokens, so the training length limit is 1024 instead of 768, and the batch is 2 with accumulation 4 (same effective batch 8) to fit 16 GB at that length.
+- P5 counts as a prompting setup when choosing the best prompting run (`_P[1235]`).
+
 ## Review Focus
 
 1. A prompt or setting changes but saved outputs from the old one are reused: must raise an error (Task 2).
@@ -179,7 +188,7 @@ def parse_answer(text, statement):
 **Files:** Modify `src/common.py`, `tests/test_common.py`; create `src/experiments/00_smoke.ipynb`
 
 **Produces:**
-- `build_prompt(statement: str, strategy: str, shots: list[dict] = ()) -> str`, with strategy `"P1"`, `"P2"` or `"P3"`; a shot is `{"statement": str, "solution": str}`
+- `build_prompt(statement: str, strategy: str, shots: list[dict] = ()) -> str`, with strategy `"P1"`, `"P2"`, `"P3"` or `"P5"`; a shot is `{"statement": str, "solution": str}`
 - `load_model(name: str, adapter: str | None = None) -> (model, tokenizer)`
 - `read_done(path: Path, hashes: dict[str, str]) -> dict[tuple[str, int], dict]`
 - `generate(model, tok, prompts: dict[str, str], path: Path, max_new_tokens=512, batch_size=16, n=1, temperature=None) -> DataFrame` with columns `id, sample, text, truncated`; `temperature=None` means greedy
@@ -269,12 +278,12 @@ Colab means T4 with Unsloth 4-bit. Stop and agree the change with Yagodanr first
 
 - [ ] **Step 2: Write the notebook**
   1. **Shots:** Qwen3 solves, with P2 and greedy decoding, the first 5 train-split rows of `N-SUB-MULTI`, `D-ADD` and `F-REDUCE`. Keep the first correct one per skill.
-  2. **Runs:** P1, P2, P3 on both models, greedy. Names: `gemma_P1` … `mamay_P3`. Raw outputs go to `outputs/raw/<run>.jsonl`. Use `max_new_tokens=32` for P1 and 512 for the rest. Delete each model and call `torch.cuda.empty_cache()` before loading the next.
+  2. **Runs:** P1, P2, P3 on both models, greedy, plus `mamay_P5` (MamayLM, P5, greedy). Names: `gemma_P1` … `mamay_P3`, `mamay_P5`. Raw outputs go to `outputs/raw/<run>.jsonl`. Use `max_new_tokens=32` for P1, 384 for P2/P3 (speed gate) and 512 for P5. Delete each model and call `torch.cuda.empty_cache()` before loading the next.
   3. **Results:** a table of the 6 runs with ± 95% intervals, and an accuracy heatmap by skill and run saved to `images/skills_prompting.png`.
   4. **Errors:** for the best run, the 8 weakest skills with one wrong output each, cut to 300 characters. Also the share of wrong answers that match a `value` in that row's `typical_errors`.
 
 - [ ] **Step 3 [USER]:** Run `01_prompting.ipynb`.
-- [ ] **Step 4:** Check that `results.csv` has 6 rows and no run has more than 5% truncated or unparsed. If one does, read 5 such outputs and fix the cause before going on. `gemma_P2` and `mamay_P2` should be roughly near 81% and 84%; a gap over 8 points suggests a bug.
+- [ ] **Step 4:** Check that `results.csv` has 7 rows and no run has more than 5% truncated or unparsed. If one does, read 5 such outputs and fix the cause before going on. `gemma_P2` and `mamay_P2` should be roughly near 81% and 84%; a gap over 8 points suggests a bug.
 - [ ] **Step 5:** Commit: `feat: prompting experiments`.
 
 ---
@@ -374,8 +383,8 @@ def test_arithmetic(skill):
 
 - [ ] **Step 3: Write `02_data.ipynb`**
   1. **Base model:** the better of `gemma_P2` and `mamay_P2`; MamayLM on a tie.
-  2. **D1:** Qwen3, prompt P2, train split, `n=2`, temperature 0.7.
-  3. **D2:** skills from the table where the base model's P2 accuracy is below its overall accuracy. Split 2,000 problems evenly. Drop statements found in train, validation or test. Qwen3 solves each once, greedy.
+  2. **D1:** Qwen3, prompt P5, `max_new_tokens=512`, train split, `n=2`, temperature 0.7.
+  3. **D2:** skills from the table where the base model's P2 accuracy is below its overall accuracy. Split 2,000 problems evenly. Drop statements found in train, validation or test. Qwen3 solves each once with P5, greedy, `max_new_tokens=512`.
   4. **Filter both:** keep solutions that are correct, not truncated, and contain no Chinese characters (`[\u4e00-\u9fff]`). Cut the text at its last `Відповідь:`, append `Відповідь: <reference answer>`, and remove exact duplicates.
   5. **Print:** rows kept out of rows generated, overall and per skill.
 
@@ -397,10 +406,10 @@ def test_arithmetic(skill):
 | Data | F1: D1; F2: D1 + D2, shuffled with seed 42 |
 | LoRA | rank 16, alpha 32, dropout 0.05 |
 | Target modules (regex) | `^(?!.*vision).*\.(q_proj\|k_proj\|v_proj\|o_proj\|gate_proj\|up_proj\|down_proj)$`, with plain `\|` as OR in code |
-| Training | 2 epochs, learning rate 1e-4, cosine, 3% warmup, batch 4, accumulation 2, bf16, gradient checkpointing with `use_reentrant=False` |
+| Training | 2 epochs, learning rate 1e-4, cosine, 3% warmup, batch 2, accumulation 4, bf16, gradient checkpointing with `use_reentrant=False` |
 | Saving | every 100 steps, keep 1, resume automatically if a checkpoint exists |
 
-  - Input: the P2 prompt rendered exactly as in `generate`, then solution + `<end_of_turn>`. Labels are `-100` on the prompt. Drop rows over 768 tokens.
+  - Input: the P5 prompt rendered exactly as in `generate`, then solution + `<end_of_turn>`. Labels are `-100` on the prompt. Drop rows over 1024 tokens.
   - Add `token_type_ids` of zeros: Gemma 3's multimodal class can require them in training.
   - Call `model.enable_input_require_grads()` and set `use_cache=False`.
 
@@ -413,7 +422,7 @@ trainable = [n for n, p in model.named_parameters() if p.requires_grad]
 assert trainable and not any("vision" in n for n in trainable)
 ```
 
-- [ ] **Step 3: Add evaluation.** For each adapter: free the trainer, run `load_model(base, adapter)`, prompt P2, greedy, 500 validation rows, then `score`. Show the final table (best prompting, F1, F2), a per-skill comparison saved to `images/skills_finetune.png`, and the loss curve saved to `images/loss.png`. For F1 vs F2, print how many rows only one of them got right.
+- [ ] **Step 3: Add evaluation.** For each adapter: free the trainer, run `load_model(base, adapter)`, prompt P5, greedy, `max_new_tokens=512`, 500 validation rows, then `score`. Show the final table (best prompting, F1, F2), a per-skill comparison saved to `images/skills_finetune.png`, and the loss curve saved to `images/loss.png`. For F1 vs F2, print how many rows only one of them got right.
 
 - [ ] **Step 4 [USER]:** Start the whole notebook Friday night, with sleep mode off.
 - [ ] **Step 5:** If F2 − F1 is under 1.9 points, call it a tie and pick F1. Commit: `feat: fine-tuning`.
@@ -440,8 +449,8 @@ def test_vote():
 
 - [ ] **Step 2:** Run (expect an import error), implement, run again.
 - [ ] **Step 3: Extend `04_submit.ipynb`**
-  1. Winner, greedy, on test → `finetuned.csv`.
-  2. P4 on validation: 5 samples, temperature 0.7, for the best prompting setup (`P4_prompting`) and the winner (`P4_finetuned`).
+  1. Winner, P5, greedy, on test → `finetuned.csv`.
+  2. P4 on validation: 5 samples, temperature 0.7, for the best prompting setup (`P4_prompting`) and the winner with P5 (`P4_finetuned`).
   3. Only if `P4_finetuned` beats greedy: run it on test → `finetuned_vote.csv`.
 - [ ] **Step 4 [USER]:** Run the notebook. Submit each file with the Task 4 command. By **Sat 20:00**, select two finals on Kaggle: the two with the best validation accuracy.
 - [ ] **Step 5:** Commit: `feat: final submissions`.

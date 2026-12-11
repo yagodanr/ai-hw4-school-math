@@ -103,3 +103,7 @@ def test_vote():
     assert vote(["5", "7"]) == "5"
     assert vote([None, None, "3"]) == "3"
     assert vote([None]) == "0"
+
+def test_p5_prompt():
+    p = build_prompt("ЗАДАЧА", "P5")
+    assert p.endswith("Задача: ЗАДАЧА") and "НСК" in p and "Відповідь: <число>" in p

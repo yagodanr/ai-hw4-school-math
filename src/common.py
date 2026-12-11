@@ -88,12 +88,31 @@ P2 = """Розв'яжи задачу з математики для 5 класу
 
 Задача: {statement}"""
 
+P5 = """Розв'яжи задачу з математики для 5 класу.
+Спочатку коротко поясни, що означає умова і що саме треба знайти. Наприклад:
+- «Скільки з чисел …»: треба перевірити кожне число окремо, виписати ті, для яких умова виконується, і порахувати, скільки їх;
+- НСД: це число, складене з усіх простих множників, спільних для обох чисел (з урахуванням повторів);
+- НСК: це найменше число, яке ділиться на обидва числа;
+- «На яке найбільше число можна скоротити дріб»: це НСД чисельника і знаменника;
+- дріб: чисельник і знаменник мають бути цілими числами, і дріб уже не можна скоротити;
+- округлення: дивимося на цифру одразу праворуч від розряду, до якого округлюємо; якщо вона 5 або більша, округлюємо вгору, інакше вниз.
+Потім розв'язуй крок за кроком і перевіряй обчислення.
+Останній рядок напиши лише так, без одиниць вимірювання:
+Відповідь: <число>
+
+Задача: {statement}"""
+
+# Max new tokens per prompt; P5 asks for an explanation first, so it gets more room.
+MAX_NEW_TOKENS = {"P1": 32, "P2": 384, "P3": 384, "P5": 512}
+
 
 def build_prompt(statement, strategy, shots=()):
     if strategy == "P1":
         return P1.format(statement=statement)
     if strategy == "P2":
         return P2.format(statement=statement)
+    if strategy == "P5":
+        return P5.format(statement=statement)
     assert strategy == "P3", strategy
     head, task = P2.split("Задача:")
     examples = "".join(f"Приклад:\nЗадача: {s['statement']}\nРозв'язок: {s['solution']}\n\n" for s in shots)
@@ -159,17 +178,23 @@ def generate(model, tok, prompts, path, max_new_tokens=384, batch_size=32, n=1, 
     return pd.DataFrame(rows, columns=["id", "sample", "text", "truncated"])
 
 
-def score(run, model, strategy, out, minutes):
-    """One prediction per validation row; adds or replaces this run's row in outputs/results.csv."""
+def grade(out):
+    """One prediction per validation row, with `correct`; a None prediction becomes "0"."""
     _, val, _ = load_data()
     df = val[["id", "skill", "statement", "answer"]].merge(out[["id", "text", "truncated"]], on="id", validate="one_to_one")
-    assert len(df) == len(val), f"{run}: {len(val) - len(df)} validation rows have no output"
+    assert len(df) == len(val), f"{len(val) - len(df)} validation rows have no output"
     df["pred"] = [parse_answer(t, s) for t, s in zip(df.text, df.statement)]
-    unparsed = int(df.pred.isna().sum())
+    df["parsed"] = df.pred.notna()
     df["pred"] = df.pred.fillna("0")
     df["correct"] = df.pred == df.answer
+    return df
+
+
+def score(run, model, strategy, out, minutes):
+    """grade(out), and add or replace this run's row in outputs/results.csv."""
+    df = grade(out)
     row = dict(run=run, model=model, strategy=strategy, n=len(df), accuracy=round(df.correct.mean(), 4),
-               truncated=int(df.truncated.sum()), unparsed=unparsed, minutes=round(minutes, 1))
+               truncated=int(df.truncated.sum()), unparsed=int((~df.parsed).sum()), minutes=round(minutes, 1))
     old = pd.read_csv(RESULTS).to_dict("records") if RESULTS.exists() else []
     RESULTS.parent.mkdir(exist_ok=True)
     pd.DataFrame([r for r in old if r["run"] != run] + [row]).to_csv(RESULTS, index=False)

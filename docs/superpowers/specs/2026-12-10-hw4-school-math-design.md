@@ -52,17 +52,18 @@ This only rewrites the model's number; it never computes an answer.
 | P2 | Step by step, ending in `Відповідь: <число>` |
 | P3 | P2 plus 3 worked examples: train-split problems with Qwen3 solutions checked against the answer |
 | P4 | Self-consistency: 5 sampled answers, majority vote; only for the best model and prompt |
+| P5 | P2, but first explain what the condition means, with hints for counting, НСД, НСК, reducing, fractions and rounding (MamayLM only; added 2026-12-11) |
 
-P1–P3 use greedy decoding. Report accuracy overall and per skill, plus an error analysis of the best run. Truncated outputs are counted.
+P1–P3 and P5 use greedy decoding. Report accuracy overall and per skill, plus an error analysis of the best run. Truncated outputs are counted.
 
 ### 4. Training data
-- **D1, distillation:** Qwen3-4B (thinking off) solves the 1,026 train-split problems, 2 samples each. Keep solutions whose answer equals the reference.
-- **D2, synthetic:** our own code generates about 2,000 new problems for the weakest skills from section 3 and computes their answers. Qwen3 writes solutions; keep the correct ones. Drop any problem whose text appears in train or test.
+- **D1, distillation:** Qwen3-4B (thinking off) solves the 1,026 train-split problems with the P5 prompt, 2 samples each. Keep solutions whose answer equals the reference.
+- **D2, synthetic:** our own code generates about 2,000 new problems for the weakest skills from section 3 and computes their answers. Qwen3 writes solutions with P5; keep the correct ones. Drop any problem whose text appears in train or test.
 
 Every kept solution ends with `Відповідь:` and the answer in canonical format.
 
 ### 5. Fine-tuning
-Base: the better model under P2. LoRA on the language layers: rank 16, alpha 32, learning rate 1e-4, 2 epochs, bf16, loss only on the solution. Training and inference both use the P2 prompt.
+Base: the better model under P2. LoRA on the language layers: rank 16, alpha 32, learning rate 1e-4, 2 epochs, bf16, loss only on the solution. Training and inference both use the P5 prompt (changed from P2 on 2026-12-11).
 
 | ID | Training data |
 |---|---|
