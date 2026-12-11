@@ -42,6 +42,7 @@
 - P5 counts as a prompting setup when choosing the best prompting run (`_P[1235]`).
 - **Revised 2026-12-11 evening (Yagodanr):** `mamay_P5` scored 87.0% (P3 90.2%, P2 85.4%); P5 helps divisibility/rounding but breaks plain subtraction and decimals. D1, D2, training input and all fine-tuned inference therefore use **P3** (P2 + the 3 Qwen worked examples, `max_new_tokens=384`). P3 prompts are up to 499 tokens, so the 1024 length limit and batch 2 × accumulation 4 stay.
 - **Order changed:** the first Kaggle submission (Task 4) is postponed; run `02_data` and `03_finetune` first, then `04_submit` and `05_final` in the night after fine-tuning.
+- **P4 cut for time** (the plan's first cut if late): the P4 cells moved from `05_final` to `07_vote.ipynb`, which is not queued. `03_finetune` → `04_submit` → `05_final` run automatically after `02_data` (queue log: `outputs/raw/queue.log`). Kaggle submissions and the Hugging Face upload stay manual.
 
 ## Review Focus
 
