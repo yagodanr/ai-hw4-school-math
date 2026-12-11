@@ -9,6 +9,11 @@ import torch
 from peft import PeftModel
 from sklearn.model_selection import train_test_split
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from huggingface_hub.utils import disable_progress_bars
+from transformers.utils import logging as hf_logging
+
+disable_progress_bars()  # keep notebook output short
+hf_logging.disable_progress_bar()
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 42
