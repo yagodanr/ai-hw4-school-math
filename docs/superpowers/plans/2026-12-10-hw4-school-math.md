@@ -40,6 +40,8 @@
 - `03_finetune` and `05_final`: training input and all fine-tuned inference use P5 (`max_new_tokens=512`).
 - Follow-on (ledgered ruling): P5 prompts are up to 368 tokens, so the training length limit is 1024 instead of 768, and the batch is 2 with accumulation 4 (same effective batch 8) to fit 16 GB at that length.
 - P5 counts as a prompting setup when choosing the best prompting run (`_P[1235]`).
+- **Revised 2026-12-11 evening (Yagodanr):** `mamay_P5` scored 87.0% (P3 90.2%, P2 85.4%); P5 helps divisibility/rounding but breaks plain subtraction and decimals. D1, D2, training input and all fine-tuned inference therefore use **P3** (P2 + the 3 Qwen worked examples, `max_new_tokens=384`). P3 prompts are up to 499 tokens, so the 1024 length limit and batch 2 × accumulation 4 stay.
+- **Order changed:** the first Kaggle submission (Task 4) is postponed; run `02_data` and `03_finetune` first, then `04_submit` and `05_final` in the night after fine-tuning.
 
 ## Review Focus
 
@@ -383,8 +385,8 @@ def test_arithmetic(skill):
 
 - [ ] **Step 3: Write `02_data.ipynb`**
   1. **Base model:** the better of `gemma_P2` and `mamay_P2`; MamayLM on a tie.
-  2. **D1:** Qwen3, prompt P5, `max_new_tokens=512`, train split, `n=2`, temperature 0.7.
-  3. **D2:** skills from the table where the base model's P2 accuracy is below its overall accuracy. Split 2,000 problems evenly. Drop statements found in train, validation or test. Qwen3 solves each once with P5, greedy, `max_new_tokens=512`.
+  2. **D1:** Qwen3, prompt P3, `max_new_tokens=384`, train split, `n=2`, temperature 0.7.
+  3. **D2:** skills from the table where the base model's P2 accuracy is below its overall accuracy. Split 2,000 problems evenly. Drop statements found in train, validation or test. Qwen3 solves each once with P3, greedy, `max_new_tokens=384`.
   4. **Filter both:** keep solutions that are correct, not truncated, and contain no Chinese characters (`[\u4e00-\u9fff]`). Cut the text at its last `Відповідь:`, append `Відповідь: <reference answer>`, and remove exact duplicates.
   5. **Print:** rows kept out of rows generated, overall and per skill.
 
@@ -409,7 +411,7 @@ def test_arithmetic(skill):
 | Training | 2 epochs, learning rate 1e-4, cosine, 3% warmup, batch 2, accumulation 4, bf16, gradient checkpointing with `use_reentrant=False` |
 | Saving | every 100 steps, keep 1, resume automatically if a checkpoint exists |
 
-  - Input: the P5 prompt rendered exactly as in `generate`, then solution + `<end_of_turn>`. Labels are `-100` on the prompt. Drop rows over 1024 tokens.
+  - Input: the P3 prompt rendered exactly as in `generate`, then solution + `<end_of_turn>`. Labels are `-100` on the prompt. Drop rows over 1024 tokens.
   - Add `token_type_ids` of zeros: Gemma 3's multimodal class can require them in training.
   - Call `model.enable_input_require_grads()` and set `use_cache=False`.
 
@@ -422,7 +424,7 @@ trainable = [n for n, p in model.named_parameters() if p.requires_grad]
 assert trainable and not any("vision" in n for n in trainable)
 ```
 
-- [ ] **Step 3: Add evaluation.** For each adapter: free the trainer, run `load_model(base, adapter)`, prompt P5, greedy, `max_new_tokens=512`, 500 validation rows, then `score`. Show the final table (best prompting, F1, F2), a per-skill comparison saved to `images/skills_finetune.png`, and the loss curve saved to `images/loss.png`. For F1 vs F2, print how many rows only one of them got right.
+- [ ] **Step 3: Add evaluation.** For each adapter: free the trainer, run `load_model(base, adapter)`, prompt P3, greedy, `max_new_tokens=384`, 500 validation rows, then `score`. Show the final table (best prompting, F1, F2), a per-skill comparison saved to `images/skills_finetune.png`, and the loss curve saved to `images/loss.png`. For F1 vs F2, print how many rows only one of them got right.
 
 - [ ] **Step 4 [USER]:** Start the whole notebook Friday night, with sleep mode off.
 - [ ] **Step 5:** If F2 − F1 is under 1.9 points, call it a tie and pick F1. Commit: `feat: fine-tuning`.
@@ -449,8 +451,8 @@ def test_vote():
 
 - [ ] **Step 2:** Run (expect an import error), implement, run again.
 - [ ] **Step 3: Extend `04_submit.ipynb`**
-  1. Winner, P5, greedy, on test → `finetuned.csv`.
-  2. P4 on validation: 5 samples, temperature 0.7, for the best prompting setup (`P4_prompting`) and the winner with P5 (`P4_finetuned`).
+  1. Winner, P3, greedy, on test → `finetuned.csv`.
+  2. P4 on validation: 5 samples, temperature 0.7, for the best prompting setup (`P4_prompting`) and the winner with P3 (`P4_finetuned`).
   3. Only if `P4_finetuned` beats greedy: run it on test → `finetuned_vote.csv`.
 - [ ] **Step 4 [USER]:** Run the notebook. Submit each file with the Task 4 command. By **Sat 20:00**, select two finals on Kaggle: the two with the best validation accuracy.
 - [ ] **Step 5:** Commit: `feat: final submissions`.

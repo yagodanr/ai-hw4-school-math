@@ -57,13 +57,13 @@ This only rewrites the model's number; it never computes an answer.
 P1–P3 and P5 use greedy decoding. Report accuracy overall and per skill, plus an error analysis of the best run. Truncated outputs are counted.
 
 ### 4. Training data
-- **D1, distillation:** Qwen3-4B (thinking off) solves the 1,026 train-split problems with the P5 prompt, 2 samples each. Keep solutions whose answer equals the reference.
-- **D2, synthetic:** our own code generates about 2,000 new problems for the weakest skills from section 3 and computes their answers. Qwen3 writes solutions with P5; keep the correct ones. Drop any problem whose text appears in train or test.
+- **D1, distillation:** Qwen3-4B (thinking off) solves the 1,026 train-split problems with the P3 prompt, 2 samples each. Keep solutions whose answer equals the reference.
+- **D2, synthetic:** our own code generates about 2,000 new problems for the weakest skills from section 3 and computes their answers. Qwen3 writes solutions with P3; keep the correct ones. Drop any problem whose text appears in train or test.
 
 Every kept solution ends with `Відповідь:` and the answer in canonical format.
 
 ### 5. Fine-tuning
-Base: the better model under P2. LoRA on the language layers: rank 16, alpha 32, learning rate 1e-4, 2 epochs, bf16, loss only on the solution. Training and inference both use the P5 prompt (changed from P2 on 2026-12-11).
+Base: the better model under P2. LoRA on the language layers: rank 16, alpha 32, learning rate 1e-4, 2 epochs, bf16, loss only on the solution. Training and inference both use the P3 prompt (changed from P2 on 2026-12-11: P3 was the best prompting result, 90.2%; P5 was tried and scored 87.0%).
 
 | ID | Training data |
 |---|---|
