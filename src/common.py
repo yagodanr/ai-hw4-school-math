@@ -121,8 +121,8 @@ def build_prompt(statement, strategy, shots=()):
 
 def load_model(name, adapter=None):
     tok = AutoTokenizer.from_pretrained(name, padding_side="left")
-    dtype = torch.bfloat16 if torch.cuda.get_device_capability(0)[0] >= 8 else torch.float16  # Kaggle's T4 has no bf16
-    model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype, device_map={"": 0})
+    # bf16 everywhere: Gemma 3 overflows in fp16; Kaggle's T4 emulates bf16 (slower, same numbers)
+    model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16, device_map={"": 0})
     if adapter:
         model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
     return model.eval(), tok
