@@ -163,11 +163,22 @@ def generate(model, tok, prompts, path, max_new_tokens=384, batch_size=32, n=1, 
     stop.discard(None)
     sampling = dict(do_sample=True, temperature=temperature) if temperature else dict(do_sample=False, top_p=None, top_k=None)
     with path.open("a") as f:
-        for b in range(0, len(todo), batch_size):
-            batch = todo[b : b + batch_size]
+        batches = [todo[b : b + batch_size] for b in range(0, len(todo), batch_size)]
+        while batches:
+            batch = batches.pop(0)
             enc = tok([texts[i] for i, _ in batch], return_tensors="pt", padding=True, add_special_tokens=False).to(model.device)
-            out = model.generate(**enc, max_new_tokens=max_new_tokens, eos_token_id=list(stop),
-                                 pad_token_id=tok.pad_token_id, **sampling)
+            try:
+                out = model.generate(**enc, max_new_tokens=max_new_tokens, eos_token_id=list(stop),
+                                     pad_token_id=tok.pad_token_id, **sampling)
+            except torch.OutOfMemoryError:
+                if len(batch) == 1:
+                    raise
+                out = None
+            if out is None:   # out of GPU memory: retry this batch in two halves
+                del enc
+                torch.cuda.empty_cache()
+                batches[:0] = [batch[: len(batch) // 2], batch[len(batch) // 2 :]]
+                continue
             for (i, s), row in zip(batch, out[:, enc.input_ids.shape[1]:].tolist()):
                 r = {"id": i, "sample": s, "hash": hashes[i], "text": tok.decode(row, skip_special_tokens=True),
                      "truncated": not stop & set(row)}

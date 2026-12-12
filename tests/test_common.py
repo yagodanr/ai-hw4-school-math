@@ -107,3 +107,24 @@ def test_vote():
 def test_p5_prompt():
     p = build_prompt("ЗАДАЧА", "P5")
     assert p.endswith("Задача: ЗАДАЧА") and "НСК" in p and "Відповідь: <число>" in p
+
+def test_generate_halves_batch_on_oom(tmp_path):
+    import torch
+    from types import SimpleNamespace
+    from transformers import BatchEncoding
+    class Tok:
+        eos_token_id, pad_token_id = 1, 0
+        def apply_chat_template(self, msgs, **kw): return msgs[0]["content"]
+        def get_vocab(self): return {}
+        def __call__(self, texts, **kw): return BatchEncoding({"input_ids": torch.ones(len(texts), 3, dtype=torch.long)})
+        def decode(self, row, **kw): return "Відповідь: 7"
+    class Model:
+        generation_config, device, sizes = SimpleNamespace(eos_token_id=1), "cpu", []
+        def generate(self, input_ids, **kw):
+            self.sizes.append(len(input_ids))
+            if len(input_ids) > 2: raise torch.OutOfMemoryError("fake")
+            return torch.cat([input_ids, torch.tensor([[5, 1]] * len(input_ids))], 1)
+    model = Model()
+    out = common.generate(model, Tok(), {str(k): f"q{k}" for k in range(5)}, tmp_path / "g.jsonl", batch_size=4)
+    assert list(out.id) == [str(k) for k in range(5)] and not out.truncated.any()
+    assert max(model.sizes[1:]) <= 2
