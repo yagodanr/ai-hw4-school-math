@@ -8,7 +8,7 @@ else:
     tarfile.open(glob.glob("/kaggle/input/**/bundle.tar.gz", recursive=True)[0]).extractall(root)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.24.0", "peft==0.22.0", "accelerate==1.16.0"], check=True)
 os.chdir(f"{root}/src/experiments")
-procs = {n: subprocess.Popen([sys.executable, "../kaggle/train.py", n], env={**os.environ, "CUDA_VISIBLE_DEVICES": str(g)})
+procs = {n: subprocess.Popen([sys.executable, "../kaggle/train.py", n], env={**os.environ, "CUDA_VISIBLE_DEVICES": str(g), "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
          for g, n in enumerate(("F1", "F2"))}
 end = time.time() + 11 * 3600  # stop before Kaggle's 12-hour limit so the outputs are saved
 while time.time() < end and any(p.poll() is None for p in procs.values()):
