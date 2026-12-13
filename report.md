@@ -1,6 +1,6 @@
 ---
 title: Homework 4 -- Teaching a small model Ukrainian school math
-author: Yagodanr
+author: Yahoda Mykyta
 course: Artificial Intelligence · UCU
 date: 2026-12-13
 ---
@@ -59,7 +59,7 @@ I trained a LoRA adapter on MamayLM: rank 16, alpha 32, on the attention and MLP
 | `finetuned.csv` | F1 | 0.949 |
 | `finetuned_mul_from_prompting.csv` | F1, but multiplication problems answered by MamayLM + P3 | **0.963** |
 
-The third file uses the test file's skill column. For the 139 multiplication problems I took MamayLM + P3's answers, because on validation it was much better at that skill (90% vs 50%). This changed 82 answers. The choice was made on validation only.
+**The best submission combines two models.** F1 was much worse than the plain MamayLM + P3 at multiplication (50% vs 90% on validation) and better at almost everything else. So I used the test file's skill column to answer the 139 multiplication problems with MamayLM + P3, and everything else with F1. This changed 82 answers. On validation the same mix scores 96.2% (F1 alone: 94.6%), and on Kaggle it gained 1.4 points over F1 alone. The routing was decided on validation only. Every answer still comes from a model: code only picks which model's answer to use, by skill.
 
 F3 was finished after the Kaggle deadline, so it has no test score. It is the best model on validation, so it is the one I published: **[huggingface.co/yagodanr/ai-hw4-yahoda](https://huggingface.co/yagodanr/ai-hw4-yahoda)** (LoRA adapter, model card with data, training settings and usage code).
 
