@@ -57,14 +57,15 @@ I trained a LoRA adapter on MamayLM: rank 16, alpha 32, on the attention and MLP
 |---|---|---|
 | `prompting_best.csv` | MamayLM + P3 | 0.889 |
 | `finetuned.csv` | F1 | 0.949 |
-| `finetuned_mul_from_prompting.csv` | F1, but multiplication problems answered by MamayLM + P3 | **0.963** |
+| `finetuned_mul_from_prompting.csv` | F1, but multiplication problems answered by MamayLM + P3 | 0.963 |
+| `finetuned_F3.csv` (after the deadline) | F3 | **0.977** (private 0.977) |
 
 **The best submission combines two models.** F1 was much worse than the plain MamayLM + P3 at multiplication (50% vs 90% on validation) and better at almost everything else. So I used the test file's skill column to answer the 139 multiplication problems with MamayLM + P3, and everything else with F1. This changed 82 answers. On validation the same mix scores 96.2% (F1 alone: 94.6%), and on Kaggle it gained 1.4 points over F1 alone. The routing was decided on validation only. Every answer still comes from a model: code only picks which model's answer to use, by skill.
 
-F3 was finished after the Kaggle deadline, so it has no test score. It is the best model on validation, so it is the one I published: **[huggingface.co/yagodanr/ai-hw4-yahoda](https://huggingface.co/yagodanr/ai-hw4-yahoda)** (LoRA adapter, model card with data, training settings and usage code).
+F3 was finished after the Kaggle deadline, so its score is a late submission and does not count on the leaderboard. It scores 0.977 on both the public and private test sets, which matches its 97.8% on validation and beats every submission made in time. It is the model I published: **[huggingface.co/yagodanr/ai-hw4-yahoda](https://huggingface.co/yagodanr/ai-hw4-yahoda)** (LoRA adapter, model card with data, training settings and usage code).
 
 ## Conclusion
 
-Three simple things gave most of the gain: step-by-step prompting (+13 points over answer-only), a few worked examples (+5), and fine-tuning on a stronger open model's checked solutions (+7.6 over the best prompt). The surprise was that distillation can *hurt* a skill when the teacher skips steps. Looking at the errors one by one found this, and fixing the data fixed it. Not done for lack of time: self-consistency voting (the code is in `src/experiments/07_vote.ipynb`) and an F3 test submission.
+Three simple things gave most of the gain: step-by-step prompting (+13 points over answer-only), a few worked examples (+5), and fine-tuning on a stronger open model's checked solutions (+7.6 over the best prompt). The surprise was that distillation can *hurt* a skill when the teacher skips steps. Looking at the errors one by one found this, and fixing the data fixed it. On the test set, F3 reached 0.977, against 0.889 for the best prompt alone. Not done for lack of time: self-consistency voting (the code is in `src/experiments/07_vote.ipynb`).
 
 Code: `src/common.py` (prompts, parsing, generation), `src/synthetic.py`, notebooks `src/experiments/01–06`. Error analysis: `docs/f1_errors.md`.
